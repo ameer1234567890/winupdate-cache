@@ -21,6 +21,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && mkdir /data && chown wuc /data
 COPY --from=build /app/target/release/winupdate-cache /usr/local/bin/winupdate-cache
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
+# Release version shown in the web UI footer (set by CI from the git tag)
+ARG VERSION=dev
+ENV APP_VERSION=$VERSION
 ENV DATA_DIR=/data
 EXPOSE 8080 8081
 VOLUME /data

@@ -1,7 +1,7 @@
 mod config;
 mod names;
-mod settings;
 mod proxy;
+mod settings;
 mod stats;
 mod store;
 mod web;
@@ -70,7 +70,11 @@ async fn main() {
         .expect("failed to build HTTP client");
 
     let (objects, bytes, _) = store.summary();
-    info!("winupdate-cache {} starting: {objects} cached objects ({} MiB)", env!("CARGO_PKG_VERSION"), bytes / 1048576);
+    info!(
+        "winupdate-cache {} starting: {objects} cached objects ({} MiB)",
+        config::app_version(),
+        bytes / 1048576
+    );
     info!("serving hosts: {}", cfg.allowed_hosts.join(", "));
     if cfg.default_password {
         warn!("ADMIN_PASSWORD is not set (or is 'changeme'): change it in your docker compose environment!");

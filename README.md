@@ -82,6 +82,12 @@ curl -s -o /dev/null -D - -H "Host: download.windowsupdate.com" http://<server>/
 ```
 Run twice with a real update URL: the response header `x-cache` goes from `MISS` to `HIT`.
 
+## Versions
+
+The image is built by GitHub Actions when you push a git tag (e.g. `v1.2.3`) and tagged with that version.
+The version is shown in the web UI footer (`dev` for local builds). To build locally with a version:
+`docker build --build-arg VERSION=1.2.3 -t ameer1234567890/winupdate-cache:latest .`
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

@@ -164,11 +164,10 @@ async fn get_config(State(app): State<Arc<App>>) -> Json<Value> {
     Json(json!({
         "domains": app.cfg.allowed_hosts,
         "default_password": app.cfg.default_password,
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::config::app_version(),
     }))
 }
 
-/// Devices seen so far plus any named ones that haven't connected yet.
 #[derive(Deserialize)]
 struct PageQuery {
     q: Option<String>,
@@ -184,6 +183,7 @@ fn page_bounds(total: usize, page: usize, size: usize) -> (usize, usize, usize) 
     (page, start, (start + size).min(total))
 }
 
+/// Devices seen so far plus any named ones that haven't connected yet.
 async fn devices(State(app): State<Arc<App>>, Query(q): Query<PageQuery>) -> Json<Value> {
     let names = app.names.all();
     let mut rows: Vec<Value> = Vec::new();
@@ -204,9 +204,10 @@ async fn devices(State(app): State<Arc<App>>, Query(q): Query<PageQuery>) -> Jso
         }
     }
     rows.sort_by(|a, b| {
-        b["last_seen"].as_u64().cmp(&a["last_seen"].as_u64()).then_with(|| {
-            a["ip"].as_str().cmp(&b["ip"].as_str())
-        })
+        b["last_seen"]
+            .as_u64()
+            .cmp(&a["last_seen"].as_u64())
+            .then_with(|| a["ip"].as_str().cmp(&b["ip"].as_str()))
     });
     let size = app.settings.get().page_size;
     let total = rows.len();

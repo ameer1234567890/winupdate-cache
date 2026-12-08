@@ -35,7 +35,7 @@ header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px
 .brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:15px}
 .logo{width:28px;height:28px;border-radius:8px;background:var(--cache);display:grid;place-items:center}
 nav{display:flex;gap:4px;flex:1}
-nav a{padding:6px 12px;border-radius:8px;color:var(--muted);text-decoration:none;font-weight:500}
+nav a{padding:6px 12px;border-radius:8px;color:var(--muted);text-decoration:none;font-weight:500;white-space:nowrap}
 nav a:hover{background:var(--sunk)}
 nav a.on{background:var(--cache-soft);color:var(--cache)}
 .tools{display:flex;align-items:center;gap:12px}
@@ -49,7 +49,8 @@ nav a.on{background:var(--cache-soft);color:var(--cache)}
 .theme-switch[aria-checked=true] .moon{display:block}
 .theme-switch[aria-checked=true] .sun{display:none}
 
-main{max-width:1120px;margin:0 auto;padding:22px 20px 60px}
+main{max-width:1120px;margin:0 auto;padding:22px 20px 40px}
+footer#foot{max-width:1120px;margin:0 auto;padding:0 20px 28px;color:var(--muted);font-size:12.5px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:18px}
 .stack{display:grid;gap:16px}
 .banner{background:var(--warn-bg);color:var(--warn-fg);border-radius:10px;padding:10px 14px;margin-bottom:16px}
@@ -171,7 +172,7 @@ ol.steps{margin:8px 0 0;padding-left:20px;display:grid;gap:6px}
       </div>
       <div class="cols">
         <div class="card"><h2>Devices</h2>
-          <div class="table-wrap"><table><thead><tr><th>Address</th><th class="r">Requests</th><th class="r">Data</th><th class="r">Last seen</th></tr></thead><tbody id="tClients"></tbody></table></div><div class="more" id="moreClients"></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Device</th><th class="r">Requests</th><th class="r">Data</th><th class="r">Last seen</th></tr></thead><tbody id="tClients"></tbody></table></div><div class="more" id="moreClients"></div></div>
         <div class="card"><h2>Recent requests</h2>
           <div class="table-wrap"><table><thead><tr><th>Time</th><th>Device</th><th>File</th><th>Result</th><th class="r">Size</th></tr></thead><tbody id="tRecent"></tbody></table></div><div class="more" id="moreRecent"></div></div>
       </div>
@@ -244,6 +245,7 @@ ol.steps{margin:8px 0 0;padding-left:20px;display:grid;gap:6px}
       </div>
     </section>
   </main>
+  <footer id="foot"></footer>
 </div>
 
 <script>
@@ -282,6 +284,7 @@ async function start(){
   authed=true;$('#login').classList.add('hidden');$('#app').classList.remove('hidden');
   cfg=await api('/api/config');
   settings=await api('/api/settings');
+  $('#foot').textContent='winupdate-cache '+(/^\d/.test(cfg.version)?'v':'')+cfg.version;
   $('#pwBanner').classList.toggle('hidden',!cfg.default_password);
   route()}
 
@@ -293,6 +296,9 @@ function route(){view=['dashboard','devices','requests','cache','setup','config'
 addEventListener('hashchange',()=>authed&&route());
 function refresh(){if(!authed)return;if(view==='dashboard')loadStats().catch(()=>{});if(view==='devices')loadDevices().catch(()=>{});if(view==='requests')loadRequests().catch(()=>{});if(view==='cache')loadObjects().catch(()=>{})}
 setInterval(()=>{if(!document.hidden&&view!=='setup'&&view!=='config'&&!(document.activeElement&&document.activeElement.tagName==='INPUT'))refresh()},3000);
+
+/* shared table row for request lists */
+const reqRow=x=>`<tr><td>${hms(x.t)}</td><td title="${esc(x.client)}">${esc(names[x.client]||x.client)}</td><td class="wrap" title="${esc(x.host+x.path)}">${esc(x.host)}<span class="path">${esc(x.path.length>60?x.path.slice(0,28)+'…'+x.path.slice(-28):x.path)}</span></td><td><span class="badge b-${x.kind}">${x.kind==='hit'?'Cache':x.kind==='miss'?'Filling':'Direct'}</span></td><td class="r">${x.bytes?fmtB(x.bytes):'–'}</td></tr>`;
 
 /* dashboard */
 async function loadStats(){
@@ -322,20 +328,6 @@ function drawChart(buckets){
     if(i%12===0)g+=`<text class="axis" x="${x}" y="${H-5}">${new Date(r.t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}</text>`});
   $('#chart').innerHTML=g}
 
-/* cached files */
-let qTimer;
-$('#q').oninput=()=>{pg.cache=1;clearTimeout(qTimer);qTimer=setTimeout(()=>loadObjects().catch(()=>{}),250)};
-async function loadObjects(){
-  const d=await api('/api/objects?page='+pg.cache+'&q='+encodeURIComponent($('#q').value.trim()));pg.cache=d.page;
-  renderPager($('#pgObjects'),d.page,d.total,d.page_size,p=>{pg.cache=p;loadObjects()});
-  $('#tObjects').innerHTML=d.objects.length?d.objects.map(o=>`<tr><td class="wrap">${esc(o.host)}<span class="path">${esc(o.path)}</span></td><td class="r">${fmtB(o.size)}</td><td class="r">${o.hits}×</td><td class="r">${ago(o.last_access)}</td><td class="r"><button class="btn sm danger" data-k="${esc(o.key)}">Remove</button></td></tr>`).join(''):`<tr><td colspan="5" class="empty">Nothing cached${$('#q').value?' matches this filter':' yet'}.</td></tr>`}
-$('#tObjects').onclick=async e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;
-  await api('/api/objects/'+k,{method:'DELETE'});loadObjects()};
-$('#purge').onclick=async()=>{if(!confirm('Remove every cached file? Devices will download them again from Microsoft.'))return;
-  await api('/api/purge',{method:'POST'});loadObjects()};
-
-const reqRow=x=>`<tr><td>${hms(x.t)}</td><td title="${esc(x.client)}">${esc(names[x.client]||x.client)}</td><td class="wrap" title="${esc(x.host+x.path)}">${esc(x.host)}<span class="path">${esc(x.path.length>60?x.path.slice(0,28)+'…'+x.path.slice(-28):x.path)}</span></td><td><span class="badge b-${x.kind}">${x.kind==='hit'?'Cache':x.kind==='miss'?'Filling':'Direct'}</span></td><td class="r">${x.bytes?fmtB(x.bytes):'–'}</td></tr>`;
-
 /* pagination */
 function renderPager(el,page,total,size,go){
   const pages=Math.max(1,Math.ceil(total/size));
@@ -344,20 +336,6 @@ function renderPager(el,page,total,size,go){
   for(let i=1;i<=pages;i++){if(i===1||i===pages||Math.abs(i-page)<=1)nums.push(i);else if(nums[nums.length-1]!=='…')nums.push('…')}
   el.innerHTML=`<span class="muted">${(page-1)*size+1}–${Math.min(total,page*size)} of ${total}</span><div class="pages"><button class="btn sm" data-p="${page-1}" ${page<=1?'disabled':''}>Previous</button>${nums.map(n=>n==='…'?'<span class="muted">…</span>':`<button class="btn sm${n===page?' primary':''}" data-p="${n}"${n===page?' aria-current="page"':''}>${n}</button>`).join('')}<button class="btn sm" data-p="${page+1}" ${page>=pages?'disabled':''}>Next</button></div>`;
   el.onclick=e=>{const p=parseInt(e.target.dataset&&e.target.dataset.p,10);if(p&&p!==page&&p>=1&&p<=pages)go(p)}}
-
-/* requests */
-async function loadRequests(){
-  const d=await api('/api/requests?page='+pg.requests);names=d.names||{};pg.requests=d.page;
-  renderPager($('#pgRequests'),d.page,d.total,d.page_size,p=>{pg.requests=p;loadRequests()});
-  $('#tRequests').innerHTML=d.requests.length?d.requests.map(reqRow).join(''):`<tr><td colspan="5" class="empty">No requests yet.</td></tr>`}
-
-/* config */
-function renderConfig(){$('#cfgLimit').value=settings.dashboard_limit;$('#cfgPage').value=settings.page_size;$('#cfgMsg').textContent='';$('#cfgErr').textContent=''}
-$('#cfgSave').onclick=async()=>{$('#cfgErr').textContent='';$('#cfgMsg').textContent='';
-  const body={dashboard_limit:parseInt($('#cfgLimit').value,10),page_size:parseInt($('#cfgPage').value,10)};
-  if(!Number.isInteger(body.dashboard_limit)||!Number.isInteger(body.page_size)){$('#cfgErr').textContent='Please enter whole numbers.';return}
-  try{await api('/api/settings',{method:'PUT',body:JSON.stringify(body)});settings=body;pg.devices=pg.requests=pg.cache=1;$('#cfgMsg').textContent='Saved.'}
-  catch(e){if(e.message!=='unauthorized')$('#cfgErr').textContent=e.message}};
 
 /* devices */
 async function loadDevices(){
@@ -372,6 +350,32 @@ $('#tDevices').onkeydown=e=>{if(e.key==='Enter'&&e.target.classList.contains('nm
 $('#tDevices').onclick=async e=>{const ip=e.target.dataset&&e.target.dataset.rm;if(!ip)return;
   await api('/api/devices/'+encodeURIComponent(ip),{method:'DELETE'});loadDevices()};
 $('#addDev').onclick=async()=>{if(await saveName($('#addIp').value,$('#addName').value)){$('#addIp').value='';$('#addName').value='';loadDevices()}};
+
+/* requests */
+async function loadRequests(){
+  const d=await api('/api/requests?page='+pg.requests);names=d.names||{};pg.requests=d.page;
+  renderPager($('#pgRequests'),d.page,d.total,d.page_size,p=>{pg.requests=p;loadRequests()});
+  $('#tRequests').innerHTML=d.requests.length?d.requests.map(reqRow).join(''):`<tr><td colspan="5" class="empty">No requests yet.</td></tr>`}
+
+/* cached files */
+let qTimer;
+$('#q').oninput=()=>{pg.cache=1;clearTimeout(qTimer);qTimer=setTimeout(()=>loadObjects().catch(()=>{}),250)};
+async function loadObjects(){
+  const d=await api('/api/objects?page='+pg.cache+'&q='+encodeURIComponent($('#q').value.trim()));pg.cache=d.page;
+  renderPager($('#pgObjects'),d.page,d.total,d.page_size,p=>{pg.cache=p;loadObjects()});
+  $('#tObjects').innerHTML=d.objects.length?d.objects.map(o=>`<tr><td class="wrap">${esc(o.host)}<span class="path">${esc(o.path)}</span></td><td class="r">${fmtB(o.size)}</td><td class="r">${o.hits}×</td><td class="r">${ago(o.last_access)}</td><td class="r"><button class="btn sm danger" data-k="${esc(o.key)}">Remove</button></td></tr>`).join(''):`<tr><td colspan="5" class="empty">Nothing cached${$('#q').value?' matches this filter':' yet'}.</td></tr>`}
+$('#tObjects').onclick=async e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;
+  await api('/api/objects/'+k,{method:'DELETE'});loadObjects()};
+$('#purge').onclick=async()=>{if(!confirm('Remove every cached file? Devices will download them again from Microsoft.'))return;
+  await api('/api/purge',{method:'POST'});loadObjects()};
+
+/* config */
+function renderConfig(){$('#cfgLimit').value=settings.dashboard_limit;$('#cfgPage').value=settings.page_size;$('#cfgMsg').textContent='';$('#cfgErr').textContent=''}
+$('#cfgSave').onclick=async()=>{$('#cfgErr').textContent='';$('#cfgMsg').textContent='';
+  const body={dashboard_limit:parseInt($('#cfgLimit').value,10),page_size:parseInt($('#cfgPage').value,10)};
+  if(!Number.isInteger(body.dashboard_limit)||!Number.isInteger(body.page_size)){$('#cfgErr').textContent='Please enter whole numbers.';return}
+  try{await api('/api/settings',{method:'PUT',body:JSON.stringify(body)});settings=body;pg.devices=pg.requests=pg.cache=1;$('#cfgMsg').textContent='Saved.'}
+  catch(e){if(e.message!=='unauthorized')$('#cfgErr').textContent=e.message}};
 
 /* setup */
 let snipKind='dnsmasq';

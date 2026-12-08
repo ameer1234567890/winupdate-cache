@@ -1,10 +1,4 @@
-use std::{
-    collections::HashMap,
-    fs,
-    net::IpAddr,
-    path::PathBuf,
-    sync::Mutex,
-};
+use std::{collections::HashMap, fs, net::IpAddr, path::PathBuf, sync::Mutex};
 
 /// Friendly names for device IP addresses, persisted as JSON in the data volume.
 pub struct Names {

@@ -18,6 +18,14 @@ pub struct Config {
     pub key_includes_query: bool,
 }
 
+/// Release version, injected at image build time (git tag); "dev" for local builds.
+pub fn app_version() -> String {
+    match env::var("APP_VERSION") {
+        Ok(v) if !v.trim().is_empty() => v.trim().to_string(),
+        _ => "dev".to_string(),
+    }
+}
+
 fn var(name: &str, default: &str) -> String {
     match env::var(name) {
         Ok(v) if !v.trim().is_empty() => v.trim().to_string(),
