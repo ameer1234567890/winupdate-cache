@@ -26,6 +26,11 @@ pub fn app_version() -> String {
     }
 }
 
+/// Exact git tag the image was built from (empty for local or manual builds).
+pub fn app_tag() -> String {
+    env::var("APP_TAG").map(|v| v.trim().to_string()).unwrap_or_default()
+}
+
 fn var(name: &str, default: &str) -> String {
     match env::var(name) {
         Ok(v) if !v.trim().is_empty() => v.trim().to_string(),

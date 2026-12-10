@@ -51,6 +51,7 @@ nav a.on{background:var(--cache-soft);color:var(--cache)}
 
 main{max-width:1120px;margin:0 auto;padding:22px 20px 40px}
 footer#foot{max-width:1120px;margin:0 auto;padding:0 20px 28px;color:var(--muted);font-size:12.5px}
+footer#foot a{color:inherit;text-decoration:underline;text-underline-offset:2px}footer#foot a:hover{color:var(--cache)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:18px}
 .stack{display:grid;gap:16px}
 .banner{background:var(--warn-bg);color:var(--warn-fg);border-radius:10px;padding:10px 14px;margin-bottom:16px}
@@ -284,7 +285,8 @@ async function start(){
   authed=true;$('#login').classList.add('hidden');$('#app').classList.remove('hidden');
   cfg=await api('/api/config');
   settings=await api('/api/settings');
-  $('#foot').textContent='winupdate-cache '+(/^\d/.test(cfg.version)?'v':'')+cfg.version;
+  const ver=(/^\d/.test(cfg.version)?'v':'')+cfg.version;
+  $('#foot').innerHTML='winupdate-cache '+(cfg.tag?`<a href="https://github.com/ameer1234567890/winupdate-cache/tree/${encodeURIComponent(cfg.tag)}" target="_blank" rel="noopener">${esc(ver)}</a>`:esc(ver));
   $('#pwBanner').classList.toggle('hidden',!cfg.default_password);
   route()}
 

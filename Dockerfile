@@ -24,6 +24,9 @@ COPY --chmod=755 entrypoint.sh /entrypoint.sh
 # Release version shown in the web UI footer (set by CI from the git tag)
 ARG VERSION=dev
 ENV APP_VERSION=$VERSION
+# Exact git tag (e.g. v1.2.3), used to link the footer version to the repo; empty for non-tag builds
+ARG GIT_TAG=
+ENV APP_TAG=$GIT_TAG
 ENV DATA_DIR=/data
 EXPOSE 8080 8081
 VOLUME /data

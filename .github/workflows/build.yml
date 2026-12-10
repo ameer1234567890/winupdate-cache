@@ -61,5 +61,6 @@ jobs:
           platforms: ${{ env.BUILD_PLATFORMS }}
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
+            GIT_TAG=${{ github.ref_type == 'tag' && github.ref_name || '' }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}

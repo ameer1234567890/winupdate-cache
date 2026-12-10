@@ -165,6 +165,7 @@ async fn get_config(State(app): State<Arc<App>>) -> Json<Value> {
         "domains": app.cfg.allowed_hosts,
         "default_password": app.cfg.default_password,
         "version": crate::config::app_version(),
+        "tag": crate::config::app_tag(),
     }))
 }
 
