@@ -64,3 +64,39 @@ jobs:
             GIT_TAG=${{ github.ref_type == 'tag' && github.ref_name || '' }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
+  release:
+    # Publish a GitHub release once the images for this tag are pushed
+    needs: docker
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      -
+        name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          IMAGE: ameer1234567890/winupdate-cache
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists, nothing to do."
+            exit 0
+          fi
+          VERSION="${TAG#v}"
+          # tags with a hyphen (v1.2.0-rc.1) are pre-releases and never become "latest"
+          case "$TAG" in
+            *-*) KIND="--prerelease" ;;
+            *)   KIND="--latest" ;;
+          esac
+          NOTES="$(cat <<EON
+          ## Docker image
+
+          \`\`\`
+          docker pull ${IMAGE}:${VERSION}
+          docker pull ghcr.io/${GH_REPO}:${VERSION}
+          \`\`\`
+          EON
+          )"
+          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes --notes "$NOTES" $KIND

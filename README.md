@@ -85,6 +85,9 @@ Run twice with a real update URL: the response header `x-cache` goes from `MISS`
 ## Versions
 
 The image is built by GitHub Actions when you push a git tag (e.g. `v1.2.3`) and tagged with that version.
+When the images are pushed, a GitHub release is created for the tag with auto-generated notes
+(tags containing a hyphen, like `v1.2.0-rc.1`, become pre-releases). Label pull requests `feature`, `bug`,
+`documentation` or `skip-changelog` to control how they are grouped in the notes.
 The version is shown in the web UI footer and links to that tag in the repo (`dev`, without a link, for local builds). To build locally with a version:
 `docker build --build-arg VERSION=1.2.3 -t ameer1234567890/winupdate-cache:latest .`
 
