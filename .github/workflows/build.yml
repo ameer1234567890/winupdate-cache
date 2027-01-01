@@ -15,7 +15,12 @@ env:
   BUILD_PLATFORMS: linux/amd64,linux/arm64,linux/arm/v7
 
 jobs:
+  tests:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
   docker:
+    needs: tests
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -66,7 +71,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
   release:
     # Publish a GitHub release once the images for this tag are pushed
-    needs: docker
+    needs: [tests, docker]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:

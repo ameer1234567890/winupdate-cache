@@ -258,3 +258,115 @@ impl Store {
         removed
     }
 }
+
+/// Unique scratch directory for tests.
+#[cfg(test)]
+pub fn test_dir(tag: &str) -> PathBuf {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static N: AtomicU32 = AtomicU32::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "wuc-test-{}-{}-{}",
+        std::process::id(),
+        tag,
+        N.fetch_add(1, Ordering::SeqCst)
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn meta(key: &str, path: &str, size: u64, last_access: u64) -> Meta {
+        Meta {
+            key: key.to_string(),
+            host: "download.windowsupdate.com".to_string(),
+            path: path.to_string(),
+            size,
+            content_type: None,
+            etag: None,
+            last_modified: None,
+            created: 0,
+            last_access,
+            hits: 0,
+            validated: 0,
+        }
+    }
+
+    fn store_with(items: Vec<Meta>) -> Store {
+        let store = Store::open(&test_dir("store")).unwrap();
+        for m in items {
+            store.index.lock().unwrap().insert(m.key.clone(), m);
+        }
+        store
+    }
+
+    #[test]
+    fn keys_depend_on_host_path_and_query() {
+        let a = make_key("h", "/p", None);
+        assert_eq!(a.len(), 64);
+        assert_eq!(a, make_key("h", "/p", None));
+        assert_ne!(a, make_key("h", "/q", None));
+        assert_ne!(a, make_key("g", "/p", None));
+        assert_ne!(a, make_key("h", "/p", Some("x=1")));
+    }
+
+    #[test]
+    fn evicts_least_recently_used_until_under_limit() {
+        let store = store_with(vec![
+            meta("aaaa", "/a", 100, 1),
+            meta("bbbb", "/b", 100, 2),
+            meta("cccc", "/c", 100, 3),
+        ]);
+        assert_eq!(store.evict(150, 0), 2);
+        let (n, bytes, _) = store.summary();
+        assert_eq!((n, bytes), (1, 100));
+        assert!(store.lookup("cccc").is_some());
+        assert!(store.lookup("aaaa").is_none());
+    }
+
+    #[test]
+    fn evicts_nothing_when_under_limit() {
+        let store = store_with(vec![meta("aaaa", "/a", 100, 1), meta("bbbb", "/b", 100, 2)]);
+        assert_eq!(store.evict(1000, 0), 0);
+        assert_eq!(store.summary().0, 2);
+    }
+
+    #[test]
+    fn evicts_expired_objects_even_when_under_the_size_limit() {
+        let store = store_with(vec![meta("aaaa", "/old", 10, 1), meta("bbbb", "/new", 10, now())]);
+        assert_eq!(store.evict(u64::MAX, 3600), 1);
+        assert!(store.lookup("bbbb").is_some());
+    }
+
+    #[test]
+    fn list_page_pages_sorts_and_filters() {
+        let items = (0..5)
+            .map(|i| meta(&format!("k{i}k{i}"), &format!("/file{i}.cab"), 10, 100 + i))
+            .collect();
+        let store = store_with(items);
+
+        let (rows, total, page) = store.list_page("", 1, 2);
+        assert_eq!((total, page, rows.len()), (5, 1, 2));
+        assert_eq!(rows[0].path, "/file4.cab"); // most recently used first
+
+        let (rows, _, page) = store.list_page("", 3, 2);
+        assert_eq!((page, rows.len()), (3, 1));
+
+        let (rows, _, page) = store.list_page("", 99, 2); // out of range: clamps to last page
+        assert_eq!((page, rows.len()), (3, 1));
+
+        let (rows, total, _) = store.list_page("FILE3", 1, 10); // case-insensitive filter
+        assert_eq!((total, rows.len()), (1, 1));
+    }
+
+    #[test]
+    fn remove_and_purge() {
+        let store = store_with(vec![meta("aaaa", "/a", 10, 1), meta("bbbb", "/b", 20, 2)]);
+        assert!(store.remove("aaaa"));
+        assert!(!store.remove("aaaa"));
+        assert_eq!(store.purge_all(), (1, 20));
+        assert_eq!(store.summary().0, 0);
+    }
+}

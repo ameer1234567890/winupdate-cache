@@ -82,6 +82,13 @@ curl -s -o /dev/null -D - -H "Host: download.windowsupdate.com" http://<server>/
 ```
 Run twice with a real update URL: the response header `x-cache` goes from `MISS` to `HIT`.
 
+## Tests
+
+`cargo test` runs the unit tests (range parsing, host matching, cache keys, eviction, pagination,
+settings and device names). The **Tests** workflow runs them, plus a syntax check of the web UI
+script, on every push and pull request. Pushing a version tag runs them first: if they fail,
+neither the images nor the GitHub release are published.
+
 ## Versions
 
 The image is built by GitHub Actions when you push a git tag (e.g. `v1.2.3`) and tagged with that version.

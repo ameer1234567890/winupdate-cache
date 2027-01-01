@@ -538,3 +538,92 @@ fn passthrough(ctx: &Ctx, resp: reqwest::Response) -> Response {
     };
     build(status, headers, body)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn part(r: ByteRange) -> Option<(u64, u64)> {
+        match r {
+            ByteRange::Part(a, b) => Some((a, b)),
+            _ => None,
+        }
+    }
+
+    fn meta(size: u64) -> Meta {
+        Meta {
+            key: "k".into(),
+            host: "h".into(),
+            path: "/p".into(),
+            size,
+            content_type: None,
+            etag: None,
+            last_modified: None,
+            created: 0,
+            last_access: 0,
+            hits: 0,
+            validated: 0,
+        }
+    }
+
+    #[test]
+    fn no_range_header_means_whole_object() {
+        assert!(matches!(parse_range(None, 100), ByteRange::Full));
+    }
+
+    #[test]
+    fn closed_open_ended_and_clamped_ranges() {
+        assert_eq!(part(parse_range(Some("bytes=10-19"), 100)), Some((10, 19)));
+        assert_eq!(part(parse_range(Some("bytes=90-"), 100)), Some((90, 99)));
+        assert_eq!(part(parse_range(Some("bytes=90-500"), 100)), Some((90, 99)));
+    }
+
+    #[test]
+    fn suffix_ranges() {
+        assert_eq!(part(parse_range(Some("bytes=-10"), 100)), Some((90, 99)));
+        assert_eq!(part(parse_range(Some("bytes=-500"), 100)), Some((0, 99)));
+        assert!(matches!(parse_range(Some("bytes=-0"), 100), ByteRange::Invalid));
+    }
+
+    #[test]
+    fn start_beyond_the_end_is_unsatisfiable() {
+        assert!(matches!(parse_range(Some("bytes=100-"), 100), ByteRange::Invalid));
+        assert!(matches!(parse_range(Some("bytes=150-200"), 100), ByteRange::Invalid));
+    }
+
+    #[test]
+    fn multi_range_and_garbage_are_answered_with_the_whole_object() {
+        for h in ["bytes=0-1,5-6", "items=0-1", "bytes=abc", "bytes=5-2", "bytes=x-5"] {
+            assert!(matches!(parse_range(Some(h), 100), ByteRange::Full), "{h}");
+        }
+    }
+
+    #[test]
+    fn plan_for_a_partial_request() {
+        let p = make_plan(&meta(100), Some("bytes=10-19")).ok().unwrap();
+        assert_eq!(p.status, StatusCode::PARTIAL_CONTENT);
+        assert_eq!((p.start, p.len), (10, 10));
+        assert_eq!(p.headers[header::CONTENT_RANGE], "bytes 10-19/100");
+        assert_eq!(p.headers[header::CONTENT_LENGTH], "10");
+    }
+
+    #[test]
+    fn plan_for_a_full_request() {
+        let p = make_plan(&meta(100), None).ok().unwrap();
+        assert_eq!(p.status, StatusCode::OK);
+        assert_eq!((p.start, p.len), (0, 100));
+        assert!(p.headers.get(header::CONTENT_RANGE).is_none());
+        assert_eq!(p.headers[header::ACCEPT_RANGES], "bytes");
+    }
+
+    #[test]
+    fn plan_for_an_unsatisfiable_request_is_a_416() {
+        match make_plan(&meta(100), Some("bytes=500-")) {
+            Err(r) => {
+                assert_eq!(r.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+                assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes */100");
+            }
+            Ok(_) => panic!("expected a 416"),
+        }
+    }
+}

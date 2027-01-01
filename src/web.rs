@@ -277,3 +277,26 @@ async fn purge(State(app): State<Arc<App>>) -> Json<Value> {
     let (n, bytes) = app.store.purge_all();
     Json(json!({ "removed": n, "bytes": bytes }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_bounds_clamps_to_valid_pages() {
+        assert_eq!(page_bounds(0, 1, 10), (1, 0, 0));
+        assert_eq!(page_bounds(25, 1, 10), (1, 0, 10));
+        assert_eq!(page_bounds(25, 3, 10), (3, 20, 25));
+        assert_eq!(page_bounds(25, 9, 10), (3, 20, 25));
+        assert_eq!(page_bounds(25, 0, 10), (1, 0, 10));
+        assert_eq!(page_bounds(5, 1, 0), (1, 0, 1)); // a page size of 0 is treated as 1
+    }
+
+    #[test]
+    fn password_comparison() {
+        assert!(ct_eq("secret", "secret"));
+        assert!(ct_eq("", ""));
+        assert!(!ct_eq("secret", "Secret"));
+        assert!(!ct_eq("secret", "secret "));
+    }
+}

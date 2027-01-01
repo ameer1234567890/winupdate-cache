@@ -64,3 +64,42 @@ impl Names {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::test_dir;
+
+    #[test]
+    fn normalises_addresses() {
+        assert_eq!(normalize(" 10.0.0.1 ").unwrap(), "10.0.0.1");
+        assert_eq!(normalize("::ffff:192.168.1.5").unwrap(), "192.168.1.5");
+        assert!(normalize("not-an-ip").is_err());
+        assert!(normalize("").is_err());
+    }
+
+    #[test]
+    fn set_trim_and_clear() {
+        let n = Names::load(test_dir("names").join("devices.json"));
+        n.set("192.168.1.5", "  Laptop ").unwrap();
+        assert_eq!(n.all().get("192.168.1.5").map(String::as_str), Some("Laptop"));
+        n.set("192.168.1.5", "").unwrap();
+        assert!(n.all().is_empty());
+    }
+
+    #[test]
+    fn rejects_bad_input() {
+        let n = Names::load(test_dir("names").join("devices.json"));
+        assert!(n.set("192.168.1.5", &"x".repeat(65)).is_err());
+        assert!(n.set("192.168.1.5", "bad\nname").is_err());
+        assert!(n.set("nope", "Desk").is_err());
+        assert!(n.all().is_empty());
+    }
+
+    #[test]
+    fn names_are_persisted() {
+        let file = test_dir("names").join("devices.json");
+        Names::load(file.clone()).set("10.0.0.2", "Desk").unwrap();
+        assert_eq!(Names::load(file).all().len(), 1);
+    }
+}

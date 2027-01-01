@@ -84,3 +84,40 @@ impl Config {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(hosts: &[&str]) -> Config {
+        Config {
+            proxy_listen: "127.0.0.1:1".parse().unwrap(),
+            ui_listen: "127.0.0.1:2".parse().unwrap(),
+            data_dir: PathBuf::from("/tmp"),
+            max_cache_bytes: 1,
+            max_age_secs: 0,
+            admin_user: "a".into(),
+            admin_password: "b".into(),
+            default_password: false,
+            allowed_hosts: hosts.iter().map(|h| h.to_string()).collect(),
+            session_secs: 1,
+            key_includes_query: false,
+        }
+    }
+
+    #[test]
+    fn host_matching_allows_subdomains_only() {
+        let c = cfg(&["download.windowsupdate.com"]);
+        assert!(c.host_allowed("download.windowsupdate.com"));
+        assert!(c.host_allowed("au.download.windowsupdate.com"));
+        assert!(!c.host_allowed("evildownload.windowsupdate.com"));
+        assert!(!c.host_allowed("windowsupdate.com"));
+        assert!(!c.host_allowed("download.windowsupdate.com.evil.example"));
+        assert!(!c.host_allowed(""));
+    }
+
+    #[test]
+    fn nothing_is_allowed_without_hosts() {
+        assert!(!cfg(&[]).host_allowed("download.windowsupdate.com"));
+    }
+}

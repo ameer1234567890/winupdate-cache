@@ -210,3 +210,57 @@ impl Stats {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::test_dir;
+
+    fn filled(n: usize) -> Stats {
+        let s = Stats::load(test_dir("stats").join("stats.json"));
+        for i in 0..n {
+            s.record("10.0.0.1", "download.windowsupdate.com", &format!("/{i}"), Kind::Hit, 200, 10);
+        }
+        s
+    }
+
+    #[test]
+    fn request_log_is_paged_newest_first() {
+        let s = filled(7);
+        let (rows, total, page) = s.requests(1, 3);
+        assert_eq!((total, page, rows.len()), (7, 1, 3));
+        assert_eq!(rows[0].path, "/6");
+
+        let (rows, _, page) = s.requests(99, 3); // out of range: clamps to the last page
+        assert_eq!((page, rows.len()), (3, 1));
+        assert_eq!(rows[0].path, "/0");
+    }
+
+    #[test]
+    fn snapshot_respects_the_limit_and_reports_totals() {
+        let snap = filled(7).snapshot(2);
+        assert_eq!(snap.recent.len(), 2);
+        assert_eq!(snap.recent_total, 7);
+        assert_eq!(snap.clients_total, 1);
+        assert_eq!(snap.totals.hits, 7);
+        assert_eq!(snap.totals.bytes_cache, 70);
+    }
+
+    #[test]
+    fn upstream_bytes_and_misses_are_counted_separately() {
+        let s = Stats::load(test_dir("stats").join("stats.json"));
+        s.add_upstream(500);
+        s.record("10.0.0.2", "h", "/x", Kind::Miss, 200, 500);
+        let t = s.snapshot(10).totals;
+        assert_eq!((t.misses, t.hits, t.bytes_upstream, t.bytes_cache), (1, 0, 500, 0));
+    }
+
+    #[test]
+    fn totals_survive_a_save_and_reload() {
+        let file = test_dir("stats").join("stats.json");
+        let s = Stats::load(file.clone());
+        s.add_upstream(123);
+        s.save();
+        assert_eq!(Stats::load(file).snapshot(1).totals.bytes_upstream, 123);
+    }
+}

@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:      # lets build.yml run these before publishing anything
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_VERSION: '1.90'   # keep in sync with ARG RUST_VERSION in the Dockerfile
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      -
+        name: Check out
+        uses: actions/checkout@v6
+      -
+        name: Install Rust ${{ env.RUST_VERSION }}
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+      -
+        name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+      -
+        name: Check the web UI script
+        run: |
+          python3 - <<'PY'
+          s = open('static/index.html').read()
+          open('/tmp/ui.js', 'w').write(s[s.rindex('<script>') + 8:s.rindex('</script>')])
+          PY
+          node --check /tmp/ui.js
+      -
+        name: Run tests
+        run: cargo test

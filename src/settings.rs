@@ -63,3 +63,44 @@ impl SettingsStore {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::test_dir;
+
+    fn s(dashboard_limit: usize, page_size: usize) -> Settings {
+        Settings { dashboard_limit, page_size }
+    }
+
+    #[test]
+    fn defaults() {
+        let d = Settings::default();
+        assert_eq!((d.dashboard_limit, d.page_size), (10, 25));
+    }
+
+    #[test]
+    fn rejects_out_of_range_values_and_keeps_the_old_ones() {
+        let store = SettingsStore::load(test_dir("settings").join("settings.json"));
+        for bad in [s(0, 25), s(101, 25), s(10, 4), s(10, 201)] {
+            assert!(store.set(bad).is_err());
+        }
+        assert_eq!(store.get().page_size, 25);
+        assert!(store.set(s(1, 5)).is_ok());
+        assert!(store.set(s(100, 200)).is_ok());
+    }
+
+    #[test]
+    fn saved_settings_are_reloaded() {
+        let file = test_dir("settings").join("settings.json");
+        SettingsStore::load(file.clone()).set(s(5, 50)).unwrap();
+        let reloaded = SettingsStore::load(file).get();
+        assert_eq!((reloaded.dashboard_limit, reloaded.page_size), (5, 50));
+    }
+
+    #[test]
+    fn missing_fields_fall_back_to_defaults() {
+        let parsed: Settings = serde_json::from_str(r#"{"page_size": 40}"#).unwrap();
+        assert_eq!((parsed.dashboard_limit, parsed.page_size), (10, 40));
+    }
+}
