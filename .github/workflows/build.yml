@@ -69,6 +69,10 @@ jobs:
             GIT_TAG=${{ github.ref_type == 'tag' && github.ref_name || '' }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
+          # Layer cache kept in the registry (a "buildcache" tag), so every new tag can reuse it.
+          # GitHub Actions caches are per ref and wouldn't be shared between tags.
+          cache-from: type=registry,ref=ghcr.io/ameer1234567890/winupdate-cache:buildcache
+          cache-to: type=registry,ref=ghcr.io/ameer1234567890/winupdate-cache:buildcache,mode=max,image-manifest=true,oci-mediatypes=true
   release:
     # Publish a GitHub release once the images for this tag are pushed
     needs: [tests, docker]

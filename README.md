@@ -82,6 +82,16 @@ curl -s -o /dev/null -D - -H "Host: download.windowsupdate.com" http://<server>/
 ```
 Run twice with a real update URL: the response header `x-cache` goes from `MISS` to `HIT`.
 
+## Build caching
+
+* **Docker images:** the release build stores its layer cache in the registry as
+  `ghcr.io/ameer1234567890/winupdate-cache:buildcache`, so a new tag only recompiles what changed
+  (dependencies are cached as long as `Cargo.toml` is unchanged). That matters most for the slow
+  arm64 and arm/v7 builds. The registry is used rather than GitHub's cache because Actions caches
+  aren't shared between tags. You can ignore the `buildcache` tag in the package list.
+* **Tests:** the Tests workflow caches the Cargo dependencies (`rust-cache`). Pushes to your default branch
+  refresh that cache, and tag builds reuse it.
+
 ## Tests
 
 `cargo test` runs the unit tests (range parsing, host matching, cache keys, eviction, pagination,
